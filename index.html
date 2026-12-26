@@ -958,10 +958,10 @@ ion-alert { font-family: var(--font); }
 // =========================================================
 //  الإعدادات
 // =========================================================
-const GITHUB_OWNER = "applemarwan14-crypto";   // اسم حسابك في GitHub
-const DATA_REPO = "maqadi-data";               // المستودع الخاص (Private) اللي تنحفظ فيه المقاضي
-const people = ["مروان", "منال"];              // أسماء أفراد البيت
-const BUILD = "20261116155923";             // رقم النسخة (يتغير تلقائياً)
+const GITHUB_OWNER = "applemarwan14-crypto";
+const DATA_REPO = "maqadi-data";
+// أسماء أفراد البيت محفوظة في ملف البيانات الخاص (people)، وما تنكتب هنا
+const BUILD = "20261226095722";             // رقم النسخة (يتغير تلقائياً)
 
 // =========================================================
 //  مقاضي بيتنا — منطق الصفحة
@@ -969,7 +969,7 @@ const BUILD = "20261116155923";             // رقم النسخة (يتغير �
 const GH_API = 'https://api.github.com';
 const DATA_FILE = 'data.json';
 const POLL_MS = 5000;
-const PEOPLE = people.map((p) => String(p).trim()).filter(Boolean);
+let PEOPLE = [];
 
 // ---------- التصنيفات والوحدات ----------
 const CATS = [
@@ -1018,7 +1018,7 @@ const CATALOG_SRC = {
 // كلمات لتخمين التصنيف تلقائياً
 const KEYWORDS = {
   produce: 'طماطم|خيار|بصل|ثوم|بطاطس|بطاطا|جزر|خس|ملفوف|بقدونس|كزبره|نعناع|جرجير|ليمون|فلفل|باذنجان|كوسا|قرع|فطر|مشروم|خضار|خضره|زنجبيل|ملوخيه|سبانخ|بروكلي|شمندر|فجل|كرفس|بامية|بازلاء',
-  fruit: 'موز|تفاح|برتقال|يوسفي|عنب|فراوله|فواكه|بطيخ|شمام|مانجو|افوكادو|رمان|كيوي|اناناس|خوخ|كمثري|توت|كرز|جوافه|تين|مشمش',
+  fruit: 'موز|تفاح|برتقال|يوسفي|يوسفندي|كيوي ذهبي|عنب|فراوله|فواكه|بطيخ|شمام|مانجو|افوكادو|رمان|كيوي|اناناس|خوخ|كمثري|توت|كرز|جوافه|تين|مشمش',
   dairy: 'حليب|لبن|زبادي|روب|جبن|جبنه|قشطه|زبده|بيض|لبنه|كريمه|حلوم',
   meat: 'دجاج|لحم|لحمه|سمك|روبيان|جمبري|كبده|مفروم|صدور|افخاذ|نقانق|ستيك|كفته|حاشي|غنم|هامور|سالمون',
   bakery: 'خبز|صامولي|توست|كرواسون|كعك|صمون|تميس|شابوره|بقسماط|فطاير|تورتيلا',
@@ -1064,6 +1064,7 @@ for (const [cat, src] of Object.entries(CATALOG_SRC)) {
 const CATALOG_BY_KEY = new Map(CATALOG.map((c) => [c.key, c]));
 // أسماء ثانية يبحث بها الناس (ماركات وكلمات دارجة)
 const ALIASES = {
+  'يوسفي': 'يوسفندي', 'كيوي': 'كيوي ذهبي',
   'سائل صحون': 'فيري صابون مواعين', 'كلوركس': 'مبيض', 'مناديل': 'كلينكس فاين', 'مسحوق غسيل': 'تايد اريال',
   'ماء': 'مويه مياه', 'ماء صغير': 'مويه صغيره', 'حفائض': 'حفاظات حفايض بامبرز', 'مشروب غازي': 'كولا',
   'زبادي': 'روب', 'جبنة مثلثات': 'كيري', 'جبنة كريمية': 'فيلادلفيا', 'قهوة سريعة': 'نسكافيه',
@@ -1293,6 +1294,11 @@ function createGitHubStore(token) {
   return {
     get authFail() { return authFail; },
     refresh: () => flush(),
+    // أسماء أهل البيت من الملف الخاص (من النسخة المحفوظة على الجهاز أو من GitHub)
+    async loadPeople() {
+      if (!(view().people || []).length) await flush();
+      return (view().people || []).map((x) => String(x).trim()).filter(Boolean);
+    },
     watchItems(cb) {
       itemL.add(cb);
       if (hadCache) queueMicrotask(() => emit(true));
@@ -1391,8 +1397,23 @@ async function boot() {
   S.key = readKey();
   if (!S.key) { showNoKey(); return; }
   S.store = createGitHubStore(S.key);
+  PEOPLE = await S.store.loadPeople();
+  if (S.store.authFail) {
+    ls.set('mq.token', null);
+    history.replaceState(null, '', location.pathname + location.search);
+    showNoKey('المفتاح انتهى أو انحذف. ألصق مفتاح GitHub جديد.');
+    return;
+  }
+  if (!PEOPLE.length) { showOffline(); return; }
   const name = ls.get('mq.name', null);
   if (name && PEOPLE.includes(name)) enterApp(name); else showWho();
+}
+
+function showOffline() {
+  showGate('ما قدرنا نحمّل القائمة. تأكد من الإنترنت وحاول مرة ثانية.');
+  $('#gateNew').hidden = true;
+  $('#gateWho').hidden = false;
+  $('#whoUsers').innerHTML = '<button class="btn-primary" style="grid-column:1/-1" data-action="retry-load">إعادة المحاولة</button>';
 }
 
 function hideSplash() { $('#splash').classList.add('gone'); }
@@ -2418,6 +2439,7 @@ function onClick(e) {
     case 'trip-again': return tripAgain();
     case 'open-history': return openArchive();
     case 'pick-name': return enterApp(a.dataset.name);
+    case 'retry-load': location.reload(); return;
     case 'connect': {
       const btn = a, input = $('#tokenInput'), err = $('#tokenErr');
       const token = input.value.trim();
